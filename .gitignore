@@ -29,10 +29,7 @@ logs/
 backups/
 tmp/
 
-# Bobot model besar & artefak training lokal
-models/*.onnx
-models/*.pt
-models/*.pth
+# Artefak training lokal (folder models/ tetap ikut di-push)
 data/
 runs/
 runs_face_detector/
