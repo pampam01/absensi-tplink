@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Audit | PT ABI Absensi{% endblock %}
+{% block heading %}Log Audit Sensitif{% endblock %}
+{% block content %}
+<section class="panel">
+  {% if items %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Waktu (WIB)</th><th>Aksi</th><th>Target</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for row in items %}
+        <tr><td>{{ row.time }}</td><td>{{ row.action }}</td><td>{{ row.target }}</td><td>{{ row.detail }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada catatan audit.</p>
+  {% endif %}
+</section>
+{% endblock %}

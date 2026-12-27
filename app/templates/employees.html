@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Karyawan | PT ABI Absensi{% endblock %}
+{% block heading %}Karyawan{% endblock %}
+{% block content %}
+<section class="panel" aria-labelledby="add-emp-title">
+  <h2 id="add-emp-title" class="panel-title">Tambah karyawan</h2>
+  <form method="post" action="{{ url_for('web.employees') }}" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="employee_code">Kode karyawan</label><input id="employee_code" name="employee_code" required></div>
+    <div class="field"><label for="full_name">Nama lengkap</label><input id="full_name" name="full_name" required></div>
+    <div class="field"><label for="department">Departemen</label><input id="department" name="department" value="Umum"></div>
+    <div class="field"><label for="position">Jabatan</label><input id="position" name="position" value="Staf"></div>
+    <div class="field"><label for="username">Username web (opsional)</label><input id="username" name="username"></div>
+    <div class="field"><label for="password">Kata sandi awal (opsional)</label><input id="password" name="password" type="password"></div>
+    <div><button type="submit" class="btn btn-primary">Simpan karyawan</button></div>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="list-emp-title">
+  <h2 id="list-emp-title" class="panel-title">Daftar karyawan</h2>
+  <form method="get" action="{{ url_for('web.employees') }}" class="inline-form" style="margin-bottom:14px;">
+    <input name="q" value="{{ q }}" placeholder="Cari nama atau kode" style="min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);">
+    <button type="submit" class="btn btn-secondary">Cari</button>
+  </form>
+  {% if items %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kode</th><th>Nama</th><th>Departemen</th><th>Jabatan</th><th>Status</th><th>Tautan Telegram</th></tr></thead>
+      <tbody>
+        {% for emp in items %}
+        <tr>
+          <td>{{ emp.code }}</td>
+          <td>{{ emp.name }}</td>
+          <td>{{ emp.department }}</td>
+          <td>{{ emp.position }}</td>
+          <td><span class="badge {{ 'badge-ok' if emp.is_active else 'badge-err' }}">{{ 'Aktif' if emp.is_active else 'Nonaktif' }}</span></td>
+          <td>
+            <form method="post" action="{{ url_for('web.issue_link_code', employee_id=emp.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn btn-secondary">Terbitkan kode</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada karyawan ditemukan.</p>
+  {% endif %}
+</section>
+{% endblock %}

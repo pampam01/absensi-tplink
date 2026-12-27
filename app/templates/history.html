@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Riwayat Absensi | PT ABI Absensi{% endblock %}
+{% block heading %}Riwayat Absensi{% endblock %}
+{% block content %}
+<section class="panel">
+  <form method="get" action="{{ url_for('web.history') }}" class="form-grid" style="margin-bottom:16px;">
+    <div class="field"><label for="start_date">Tanggal mulai (WIB)</label><input id="start_date" name="start_date" type="date" value="{{ start_date }}"></div>
+    <div class="field"><label for="end_date">Tanggal akhir (WIB)</label><input id="end_date" name="end_date" type="date" value="{{ end_date }}"></div>
+    <div><button type="submit" class="btn btn-secondary">Terapkan filter</button></div>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Kode</th><th>Nama</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Status</th><th>Telat (dtk)</th><th>Lembur (mnt)</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.tanggal }}</td>
+          <td>{{ r.kode }}</td>
+          <td>{{ r.nama }}</td>
+          <td>{{ r.masuk_wib }}</td>
+          <td>{{ r.pulang_wib }}</td>
+          <td>{{ r.status }}</td>
+          <td>{{ r.terlambat_detik }}</td>
+          <td>{{ r.lembur_menit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Tidak ada catatan absensi pada rentang tanggal ini.</p>
+  {% endif %}
+</section>
+{% endblock %}

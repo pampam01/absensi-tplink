@@ -1,0 +1,18 @@
+{
+  "model_version": "yolo11n_face_run_20261227_164622",
+  "source_dataset": "https://universe.roboflow.com/face-6lvul/facedetector-mc4s6/dataset/9",
+  "classes": [
+    "face"
+  ],
+  "input_size": 640,
+  "dtype": "float32",
+  "batch_size": 1,
+  "external_nms": true,
+  "preprocessing": {
+    "resize": "letterbox_pad_114",
+    "color": "BGR_to_RGB",
+    "layout": "NCHW",
+    "scale": "pixel / 255.0"
+  },
+  "sha256": "e88ab6eb23b0c3f63eafdf221ba207650ad1b40d6cd50329f4ed955cead180bb"
+}

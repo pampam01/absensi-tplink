@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Pengaturan | PT ABI Absensi{% endblock %}
+{% block heading %}Pengaturan Kebijakan & Perangkat{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">Kebijakan aktif (simulasi awal, konfirmasi perusahaan sebelum produksi)</h2>
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th>Jam masuk (tepat waktu inklusif)</th><td>{{ policy.work_start }} WIB</td></tr>
+        <tr><th>Jam pulang</th><td>{{ policy.work_end }} WIB</td></tr>
+        <tr><th>Batas akhir absen lembur</th><td>{{ policy.overtime_cutoff }} WIB</td></tr>
+        <tr><th>Durasi lembur maksimal</th><td>{{ policy.overtime_max_minutes }} menit</td></tr>
+        <tr><th>Timeout sesi kamera aktif</th><td>{{ policy.session_timeout_sec }} detik</td></tr>
+        <tr><th>Sumber kamera (tersamarkan)</th><td>{{ policy.camera_source }}</td></tr>
+        <tr><th>Versi model ONNX</th><td>{{ policy.model_version }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

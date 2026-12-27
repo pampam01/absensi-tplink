@@ -1,0 +1,23 @@
+# Dependensi runtime lokal — Absensi PT Armada Bahtera Internasional (CPython 3.12)
+# Catatan: jangan memasang dua varian OpenCV atau ONNX Runtime secara bersamaan.
+# Jika venv sudah memakai opencv-python untuk test.py, hapus opencv-python dulu sebelum
+# memasang opencv-python-headless untuk runtime server produksi.
+
+Flask==3.1.0
+waitress==3.0.2
+SQLAlchemy==2.0.36
+alembic==1.14.0
+PyMySQL==1.1.1
+pydantic==2.10.3
+pydantic-settings==2.6.1
+argon2-cffi==23.1.0
+cryptography==44.0.0
+numpy>=2.0.0,<3.0.0
+opencv-python-headless>=4.10.0
+onnxruntime>=1.20.0
+python-telegram-bot==21.9
+APScheduler==3.10.4
+tzdata==2024.2
+openpyxl==3.1.5
+reportlab==4.2.5
+python-dotenv==1.0.1

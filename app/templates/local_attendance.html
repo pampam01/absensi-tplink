@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Absensi Lokal | PT ABI Absensi{% endblock %}
+{% block heading %}Absensi Web Lokal{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">Pemicu absensi cadangan LAN</h2>
+  <p class="muted">Gunakan halaman ini saat internet atau Telegram tidak tersedia. Identitas diambil dari sesi login Anda dan diproses melalui antrean kamera yang sama.</p>
+  {% if has_employee %}
+  <div class="inline-form">
+    <form method="post" action="{{ url_for('web.local_attendance') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="check_in">
+      <button type="submit" class="btn btn-primary">Mulai Absen Masuk</button>
+    </form>
+    <form method="post" action="{{ url_for('web.local_attendance') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="check_out">
+      <button type="submit" class="btn btn-secondary">Mulai Absen Pulang</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="flash flash-error">Akun Anda belum terhubung dengan data karyawan. Hubungi HRD.</p>
+  {% endif %}
+</section>
+{% endblock %}

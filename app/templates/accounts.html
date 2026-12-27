@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Akun | PT ABI Absensi{% endblock %}
+{% block heading %}Manajemen Akun & Tautan Telegram{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">Akun aplikasi</h2>
+  {% if items %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Username</th><th>Peran</th><th>Status</th><th>Login terakhir (WIB)</th></tr></thead>
+      <tbody>
+        {% for u in items %}
+        <tr><td>{{ u.username }}</td><td>{{ u.role }}</td><td>{{ 'Aktif' if u.is_active else 'Nonaktif' }}</td><td>{{ u.last_login }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada akun pengguna.</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2 class="panel-title">Akun Telegram tertaut</h2>
+  {% if tg_items %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Karyawan</th><th>ID Telegram</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for t in tg_items %}
+        <tr><td>{{ t.name }}</td><td>{{ t.tg_id }}</td><td>{{ 'Terverifikasi' if t.verified else 'Belum diverifikasi' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada tautan Telegram.</p>
+  {% endif %}
+</section>
+{% endblock %}

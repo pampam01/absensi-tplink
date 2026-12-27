@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Lembur | PT ABI Absensi{% endblock %}
+{% block heading %}Pengajuan & Keputusan Lembur{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">Ajukan lembur hari ini</h2>
+  <p class="muted">Pengajuan dilakukan sebelum 17.00 WIB. Maksimal durasi sah 240 menit (sampai batas 21.00.00 WIB).</p>
+  <form method="post" action="{{ url_for('web.overtime') }}" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="op" value="submit">
+    <div class="field"><label for="reason">Alasan lembur</label><input id="reason" name="reason" required></div>
+    <div><button type="submit" class="btn btn-primary">Kirim pengajuan</button></div>
+  </form>
+</section>
+<section class="panel">
+  <h2 class="panel-title">Daftar pengajuan lembur</h2>
+  {% if items %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Nama</th><th>Alasan</th><th>Status</th><th>Menit sah</th>{% if can_decide %}<th>Keputusan</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.date }}</td>
+          <td>{{ item.name }}</td>
+          <td>{{ item.reason }}</td>
+          <td><span class="badge {{ 'badge-ok' if item.status == 'approved' else ('badge-warn' if item.status == 'pending' else 'badge-err') }}">{{ item.status }}</span></td>
+          <td>{{ item.minutes }}</td>
+          {% if can_decide %}
+          <td>
+            {% if item.status == 'pending' %}
+            <form method="post" action="{{ url_for('web.overtime') }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="op" value="decide">
+              <input type="hidden" name="request_id" value="{{ item.id }}">
+              <button type="submit" name="decision" value="approved" class="btn btn-primary">Setujui</button>
+              <button type="submit" name="decision" value="rejected" class="btn btn-danger">Tolak</button>
+            </form>
+            {% else %}
+            <span class="muted">Sudah diputuskan</span>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada pengajuan lembur.</p>
+  {% endif %}
+</section>
+{% endblock %}

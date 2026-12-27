@@ -1,0 +1,55 @@
+# Lingkungan & rahasia
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.lock
+!uv.lock
+
+# Virtual environment & cache Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Data runtime, database lokal, log, dan backup
+instance/
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+backups/
+tmp/
+
+# Bobot model besar & artefak training lokal
+models/*.onnx
+models/*.pt
+models/*.pth
+data/
+runs/
+runs_face_detector/
+yolo11n_face_model_and_plots/
+run_*_artifacts/
+*.zip
+
+# Berkas lokal dengan kunci API hardcoded (jangan push sebelum dipindah ke Colab Secrets)
+notebooks/face_detection_training.ipynb
+
+# Output graphify yang dapat dibuat ulang
+graphify-out/
+.graphify_*
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

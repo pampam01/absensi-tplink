@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Status Sesi | PT ABI Absensi{% endblock %}
+{% block heading %}Status Sesi Kamera{% endblock %}
+{% block content %}
+<section class="panel">
+  <h2 class="panel-title">Antrean aktif saat ini</h2>
+  <p>Panjang antrean: <strong>{{ snapshot.queue_length }}</strong></p>
+  {% if snapshot.active %}
+  <p>Sesi aktif #{{ snapshot.active.session_id }} (karyawan ID {{ snapshot.active.employee_id }}, {{ snapshot.active.kind }}, {{ snapshot.active.elapsed_sec }} / {{ snapshot.active.timeout_sec }} detik).</p>
+  {% else %}
+  <p class="muted">Kamera sedang idle (inferensi berhenti).</p>
+  {% endif %}
+</section>
+<section class="panel">
+  <h2 class="panel-title">Riwayat sesi verifikasi terbaru</h2>
+  {% if history %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ID</th><th>Karyawan</th><th>Jenis</th><th>Aksi</th><th>Kanal</th><th>State</th><th>Catatan</th></tr></thead>
+      <tbody>
+        {% for row in history %}
+        <tr>
+          <td>{{ row.id }}</td>
+          <td>{{ row.name }}</td>
+          <td>{{ row.kind }}</td>
+          <td>{{ row.action }}</td>
+          <td>{{ row.channel }}</td>
+          <td>{{ row.state }}</td>
+          <td>{{ row.note }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada riwayat sesi verifikasi.</p>
+  {% endif %}
+</section>
+{% endblock %}

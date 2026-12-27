@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Registrasi Wajah | PT ABI Absensi{% endblock %}
+{% block heading %}Registrasi Wajah{% endblock %}
+{% block content %}
+<div id="enrollment-wizard-root" data-csrf="{{ csrf_token }}">
+  <section class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div>
+      <h2 class="panel-title" style="margin-bottom:4px;">Status perangkat</h2>
+      <p class="muted" style="margin:0;">
+        Kamera: <span class="badge {{ 'badge-ok' if cam_health.connected else 'badge-warn' }}">{{ 'Terhubung' if cam_health.connected else 'Menunggu stream' }}</span>
+        &nbsp;Model ONNX: <span class="badge {{ 'badge-ok' if model_status.detector_loaded and model_status.arcface_loaded else 'badge-warn' }}">{{ 'Siap' if model_status.detector_loaded and model_status.arcface_loaded else 'Belum lengkap' }}</span>
+      </p>
+    </div>
+    <button id="btn-open-wizard" type="button" class="btn btn-primary">Tambah &amp; Daftar Wajah</button>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Daftar template wajah karyawan</h2>
+    {% if items %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Kode</th><th>Nama</th><th>Tersimpan</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td>{{ item.code }}</td>
+            <td>{{ item.name }}</td>
+            <td>{{ item.poses }} / 5</td>
+            <td><span class="badge {{ 'badge-ok' if item.poses == 5 else 'badge-warn' }}">{{ 'Lengkap' if item.poses == 5 else 'Perlu registrasi' }}</span></td>
+            <td>
+              <button type="button" class="btn btn-secondary" data-enroll-emp-id="{{ item.id }}" data-enroll-emp-name="{{ item.code }} - {{ item.name }}">
+                {{ 'Daftar Ulang' if item.poses == 5 else 'Mulai Daftar Wajah' }}
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty-state">Belum ada karyawan terdaftar. Klik tombol <strong>Tambah &amp; Daftar Wajah</strong> untuk memulai.</p>
+    {% endif %}
+  </section>
+
+  <div id="wizard-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wizard-modal-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="wizard-modal-title" class="modal-title">Pendaftaran Karyawan &amp; Wajah</h2>
+        <button id="btn-close-wizard" type="button" class="btn btn-secondary">Tutup</button>
+      </div>
+
+      <div class="wizard-steps" aria-label="Tahap pendaftaran">
+        <div id="pill-step-1" class="wizard-step-pill active">1. Data Karyawan</div>
+        <div id="pill-step-2" class="wizard-step-pill">2. Persiapan Kamera</div>
+        <div id="pill-step-3" class="wizard-step-pill">3. Ambil 5 Pose</div>
+      </div>
+
+      <div id="wizard-feedback" class="flash" role="status" hidden></div>
+
+      <div id="wizard-step-1">
+        <form id="wizard-employee-form" class="form-grid">
+          <div class="field"><label for="w-code">Kode karyawan</label><input id="w-code" name="employee_code" placeholder="Contoh: ABI002" required></div>
+          <div class="field"><label for="w-name">Nama lengkap</label><input id="w-name" name="full_name" required></div>
+          <div class="field"><label for="w-dept">Departemen</label><input id="w-dept" name="department" value="Umum"></div>
+          <div class="field"><label for="w-pos">Jabatan</label><input id="w-pos" name="position" value="Staf"></div>
+          <div class="field"><label for="w-user">Username web (opsional)</label><input id="w-user" name="username"></div>
+          <div class="field"><label for="w-pass">Kata sandi awal (opsional)</label><input id="w-pass" name="password" type="password"></div>
+          <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary">Simpan &amp; Lanjut ke Kamera</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="wizard-step-2" hidden>
+        <p style="margin-top:0;">Karyawan: <strong id="wizard-selected-name">-</strong></p>
+        <div class="camera-stage">
+          <img id="camera-preview-prep" alt="Pratinjau kamera Tapo C200C" width="640" height="360">
+          <div class="face-guide-oval" aria-hidden="true"></div>
+          <div class="camera-caption">Pastikan wajah berada di dalam bingkai oval</div>
+        </div>
+        <ul class="muted" style="margin:0 0 8px 18px;padding:0;">
+          <li>Hanya satu orang berada di depan kamera.</li>
+          <li>Pencahayaan cukup dan tidak membelakangi lampu.</li>
+          <li>Lepas masker atau kacamata gelap saat pengambilan pose.</li>
+        </ul>
+        <div class="wizard-actions">
+          <button id="btn-start-capture" type="button" class="btn btn-primary">Mulai Rekam 5 Pose</button>
+        </div>
+      </div>
+
+      <div id="wizard-step-3" hidden>
+        <div class="pose-progress" aria-label="Progres 5 pose">
+          <div id="pose-dot-0" class="pose-dot active"></div>
+          <div id="pose-dot-1" class="pose-dot"></div>
+          <div id="pose-dot-2" class="pose-dot"></div>
+          <div id="pose-dot-3" class="pose-dot"></div>
+          <div id="pose-dot-4" class="pose-dot"></div>
+        </div>
+        <h3 id="current-pose-label" style="margin:0 0 4px;font-size:16px;">Sesi 1 dari 5: Hadap Depan</h3>
+        <p id="current-pose-hint" class="muted" style="margin:0 0 10px;">Tatap lurus ke kamera Tapo dengan ekspresi wajar.</p>
+        <div class="camera-stage">
+          <img id="camera-preview-capture" alt="Kamera langsung Tapo C200C untuk pengambilan pose" width="640" height="360">
+          <div class="face-guide-oval" aria-hidden="true"></div>
+          <div id="camera-pose-caption" class="camera-caption">Sesi 1 dari 5: Hadap Depan</div>
+        </div>
+        <div id="capture-result-box" class="panel" style="padding:12px;margin:0 0 10px;display:flex;gap:12px;align-items:center;" hidden>
+          <img id="capture-result-img" alt="Hasil tangkapan wajah dengan bingkai deteksi" width="96" height="96" style="width:96px;height:96px;object-fit:cover;border-radius:6px;border:1px solid var(--border);flex-shrink:0;">
+          <div style="font-size:13px;line-height:1.5;">
+            <div><strong>Confidence deteksi (YOLO):</strong> <span id="metric-yolo-conf">-</span></div>
+            <div><strong>Kemiripan identitas (ArcFace vs Depan):</strong> <span id="metric-arcface-sim">-</span></div>
+            <div><strong>Ketajaman:</strong> <span id="metric-sharpness">-</span></div>
+          </div>
+        </div>
+        <div class="wizard-actions">
+          <button id="btn-capture-pose" type="button" class="btn btn-primary">Ambil Pose</button>
+          <button id="btn-next-pose" type="button" class="btn btn-secondary" hidden>Lanjut</button>
+          <button id="btn-commit-wizard" type="button" class="btn btn-primary" hidden disabled>Simpan &amp; Selesai</button>
+        </div>
+      </div>
+
+      <div id="wizard-step-4" hidden>
+        <h3 style="margin-top:0;color:var(--ok-text);">Pendaftaran Wajah Selesai</h3>
+        <p id="wizard-done-summary" class="muted"></p>
+        <div class="wizard-actions">
+          <button id="btn-done-close" type="button" class="btn btn-primary">Selesai &amp; Muat Ulang</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='enrollment_wizard.js') }}" defer></script>
+{% endblock %}

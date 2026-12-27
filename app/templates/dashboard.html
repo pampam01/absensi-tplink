@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | PT ABI Absensi{% endblock %}
+{% block heading %}Dashboard ({{ today }}){% endblock %}
+{% block content %}
+<section class="stats-grid" aria-label="Statistik harian">
+  <div class="stat-box">
+    <div class="stat-label">Karyawan aktif</div>
+    <div class="stat-value">{{ stats.total_employees }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Hadir hari ini</div>
+    <div class="stat-value">{{ stats.present_today }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Terlambat hari ini</div>
+    <div class="stat-value">{{ stats.late_today }}</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Lembur menunggu keputusan</div>
+    <div class="stat-value">{{ stats.pending_overtime }}</div>
+  </div>
+</section>
+
+<section id="live-health-status" class="panel" aria-labelledby="health-title">
+  <h2 id="health-title" class="panel-title">Kesehatan layanan</h2>
+  <p id="health-summary-text" class="muted" style="margin-top:0;">Memeriksa status layanan...</p>
+  <div class="health-row">
+    <div class="health-item">
+      <strong>Database</strong><br>
+      <span class="badge {{ 'badge-ok' if health.db_ok else 'badge-err' }}">{{ 'Aktif' if health.db_ok else 'Gangguan' }}</span>
+    </div>
+    <div class="health-item">
+      <strong>Kamera Tapo C200C</strong><br>
+      <span class="badge {{ 'badge-ok' if health.camera.connected else 'badge-warn' }}">{{ 'Terhubung' if health.camera.connected else 'Menunggu stream' }}</span>
+      <div class="muted">{{ health.camera.source }}</div>
+    </div>
+    <div class="health-item">
+      <strong>Model ONNX</strong><br>
+      <span class="badge {{ 'badge-ok' if health.model.detector_loaded and health.model.arcface_loaded else 'badge-warn' }}">
+        {% if health.model.detector_loaded and health.model.arcface_loaded %}Siap{% elif health.model.detector_loaded %}Detector siap{% else %}Belum dimuat{% endif %}
+      </span>
+      <div class="muted">{{ health.model.detail }}</div>
+    </div>
+    <div class="health-item">
+      <strong>Bot Telegram</strong><br>
+      <span class="badge {{ 'badge-ok' if health.bot.running else 'badge-warn' }}">{{ 'Aktif' if health.bot.running else 'Nonaktif' }}</span>
+      <div class="muted">{{ health.bot.detail }}</div>
+    </div>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="recent-title">
+  <h2 id="recent-title" class="panel-title">Aktivitas absensi terbaru</h2>
+  {% if recent %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Kode</th>
+          <th>Nama</th>
+          <th>Masuk (WIB)</th>
+          <th>Pulang (WIB)</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in recent %}
+        <tr>
+          <td>{{ row.date }}</td>
+          <td>{{ row.code }}</td>
+          <td>{{ row.name }}</td>
+          <td>{{ row.check_in }}</td>
+          <td>{{ row.check_out }}</td>
+          <td><span class="badge {{ 'badge-ok' if row.status == 'on_time' else 'badge-warn' }}">{{ row.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">Belum ada catatan absensi.</p>
+  {% endif %}
+</section>
+{% endblock %}
