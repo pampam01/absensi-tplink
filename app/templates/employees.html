@@ -2,18 +2,12 @@
 {% block title %}Karyawan | PT ABI Absensi{% endblock %}
 {% block heading %}Karyawan{% endblock %}
 {% block content %}
-<section class="panel" aria-labelledby="add-emp-title">
-  <h2 id="add-emp-title" class="panel-title">Tambah karyawan</h2>
-  <form method="post" action="{{ url_for('web.employees') }}" class="form-grid">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="field"><label for="employee_code">Kode karyawan</label><input id="employee_code" name="employee_code" required></div>
-    <div class="field"><label for="full_name">Nama lengkap</label><input id="full_name" name="full_name" required></div>
-    <div class="field"><label for="department">Departemen</label><input id="department" name="department" value="Umum"></div>
-    <div class="field"><label for="position">Jabatan</label><input id="position" name="position" value="Staf"></div>
-    <div class="field"><label for="username">Username web (opsional)</label><input id="username" name="username"></div>
-    <div class="field"><label for="password">Kata sandi awal (opsional)</label><input id="password" name="password" type="password"></div>
-    <div><button type="submit" class="btn btn-primary">Simpan karyawan</button></div>
-  </form>
+<section class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+  <div>
+    <h2 class="panel-title" style="margin-bottom:4px;">Kelola data karyawan</h2>
+    <p class="muted" style="margin:0;">Penambahan karyawan baru melalui halaman Registrasi Wajah.</p>
+  </div>
+  <a href="{{ url_for('web.enrollment') }}" class="btn btn-primary">Tambah &amp; Daftar Wajah</a>
 </section>
 
 <section class="panel" aria-labelledby="list-emp-title">
@@ -25,7 +19,7 @@
   {% if items %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Kode</th><th>Nama</th><th>Departemen</th><th>Jabatan</th><th>Status</th><th>Tautan Telegram</th></tr></thead>
+      <thead><tr><th>Kode</th><th>Nama</th><th>Departemen</th><th>Jabatan</th><th>Status</th><th>Tautan Telegram</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for emp in items %}
         <tr>
@@ -37,7 +31,16 @@
           <td>
             <form method="post" action="{{ url_for('web.issue_link_code', employee_id=emp.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" class="btn btn-secondary">Terbitkan kode</button>
+              <button type="submit" class="btn btn-secondary" {% if not emp.is_active %}disabled{% endif %}>Terbitkan kode</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="{{ url_for('web.toggle_employee_active', employee_id=emp.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="active" value="{{ '0' if emp.is_active else '1' }}">
+              <button type="submit" class="btn {{ 'btn-danger' if emp.is_active else 'btn-primary' }}">
+                {{ 'Nonaktifkan' if emp.is_active else 'Aktifkan' }}
+              </button>
             </form>
           </td>
         </tr>

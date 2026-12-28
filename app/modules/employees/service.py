@@ -127,8 +127,13 @@ def redeem_telegram_link_code(
     existing_tg = db.execute(
         select(TelegramAccount).where(TelegramAccount.telegram_user_id == telegram_user_id)
     ).scalar_one_or_none()
-    if existing_tg is not None and existing_tg.is_verified:
-        return False, "Akun Telegram ini sudah terhubung dengan karyawan lain."
+    if existing_tg is not None:
+        if existing_tg.is_verified:
+            return False, "Akun Telegram ini sudah terhubung dengan karyawan lain."
+        # Lepaskan ID lama dari akun yang sudah dinonaktifkan agar tidak bentrok UNIQUE constraint.
+        existing_tg.telegram_user_id = None
+        existing_tg.telegram_username = None
+        db.flush()
 
     code_hash = sha256_hex(normalized)
     acct = db.execute(
@@ -173,3 +178,74 @@ def redeem_telegram_link_code(
         detail=f"tg_user_id={telegram_user_id}",
     )
     return True, f"Akun Telegram berhasil ditautkan ke {emp.full_name}."
+
+
+def set_employee_active(
+    db: Session,
+    clock: Clock,
+    *,
+    actor_user_id: int | None,
+    employee_id: int,
+    active: bool,
+) -> tuple[bool, str]:
+    """Nonaktifkan (soft-delete) atau aktifkan kembali karyawan (re-hire).
+
+    Riwayat absensi dan audit tetap utuh. Saat dinonaktifkan, akses web, tautan
+    Telegram, dan template wajah aktif langsung dicabut. Saat diaktifkan kembali,
+    Telegram dan registrasi wajah wajib diverifikasi ulang oleh HRD.
+    """
+    from app.core.models import FaceEmbedding
+
+    emp = db.get(Employee, employee_id)
+    if emp is None:
+        return False, "Karyawan tidak ditemukan."
+
+    now_naive = to_utc_naive(clock.now_utc())
+    emp.is_active = active
+    emp.updated_at_utc = now_naive
+
+    user = db.execute(select(User).where(User.employee_id == emp.id)).scalar_one_or_none()
+    if user is not None:
+        user.is_active = active
+        user.session_version += 1
+
+    if not active:
+        tg = db.execute(
+            select(TelegramAccount).where(TelegramAccount.employee_id == emp.id)
+        ).scalar_one_or_none()
+        if tg is not None:
+            tg.is_verified = False
+            tg.telegram_user_id = None
+            tg.telegram_username = None
+            tg.link_code_hash = None
+            tg.link_code_expires_utc = None
+            tg.updated_at_utc = now_naive
+
+        embs = (
+            db.execute(
+                select(FaceEmbedding).where(
+                    FaceEmbedding.employee_id == emp.id,
+                    FaceEmbedding.is_active.is_(True),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for emb in embs:
+            emb.is_active = False
+
+    record_audit(
+        db,
+        clock,
+        actor_user_id=actor_user_id,
+        action="employee.activate" if active else "employee.deactivate",
+        target_type="employee",
+        target_id=emp.id,
+        detail=f"code={emp.employee_code}",
+    )
+    if active:
+        return (
+            True,
+            f"{emp.full_name} diaktifkan kembali. Terbitkan kode Telegram baru dan daftar ulang wajah.",
+        )
+    return True, f"{emp.full_name} dinonaktifkan. Riwayat lama tetap tersimpan."

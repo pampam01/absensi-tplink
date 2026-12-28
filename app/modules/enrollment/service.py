@@ -18,9 +18,14 @@ REQUIRED_POSES: tuple[EnrollmentPose, ...] = (
     EnrollmentPose.FRONT,
     EnrollmentPose.LEFT,
     EnrollmentPose.RIGHT,
+)
+
+OPTIONAL_POSES: tuple[EnrollmentPose, ...] = (
     EnrollmentPose.UP,
     EnrollmentPose.DOWN,
 )
+
+ALLOWED_POSES: tuple[EnrollmentPose, ...] = REQUIRED_POSES + OPTIONAL_POSES
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,16 +55,24 @@ def replace_embeddings_atomic(
     consistency_threshold: float = 0.35,
     duplicate_threshold: float = 0.72,
 ) -> EnrollmentResult:
-    """Ganti lima embedding pose secara atomik; versi lama tetap aktif jika validasi gagal."""
+    """Ganti embedding pose secara atomik (3 pose wajib + maksimal 2 pose pendukung opsional).
+
+    Pose wajib (depan, kiri, kanan) diperiksa konsistensi identitasnya terhadap pose depan
+    bila consistency_threshold > 0. Pose pendukung (atas, bawah) disimpan sebagai matriks
+    tambahan tanpa pernah memblokir pendaftaran bila cosine rendah.
+    """
     emp = db.get(Employee, employee_id)
     if emp is None or not emp.is_active:
         return EnrollmentResult(False, "Karyawan tidak ditemukan atau nonaktif.")
 
     provided_poses = {p.pose for p in poses}
-    if provided_poses != set(REQUIRED_POSES) or len(poses) != 5:
+    if not set(REQUIRED_POSES).issubset(provided_poses):
         return EnrollmentResult(
-            False, "Registrasi membutuhkan tepat lima pose: depan, kiri, kanan, atas, dan bawah."
+            False,
+            "Registrasi membutuhkan minimal tiga pose wajib: depan, kiri, dan kanan.",
         )
+    if not provided_poses.issubset(set(ALLOWED_POSES)) or len(poses) != len(provided_poses):
+        return EnrollmentResult(False, "Daftar pose tidak valid atau terdapat duplikasi pose.")
 
     normalized_map: dict[EnrollmentPose, tuple[NDArray[np.float32], float]] = {}
     for item in poses:
@@ -70,21 +83,23 @@ def replace_embeddings_atomic(
 
     front_vec = normalized_map[EnrollmentPose.FRONT][0]
     pose_sims: dict[str, float] = {EnrollmentPose.FRONT.value: 1.0}
-    low_poses: list[str] = []
+    low_notes: list[str] = []
     for pose, (vec, _) in normalized_map.items():
         if pose == EnrollmentPose.FRONT:
             continue
         sim = cosine_similarity(front_vec, vec)
         pose_sims[pose.value] = round(float(sim), 4)
-        if consistency_threshold > 0.0 and sim < consistency_threshold:
+        is_required = pose in REQUIRED_POSES
+        if is_required and consistency_threshold > 0.0 and sim < consistency_threshold:
             return EnrollmentResult(
                 False,
-                f"Konsistensi identitas pose {pose.value} terhadap pose depan terlalu rendah "
+                f"Konsistensi identitas pose wajib {pose.value} terhadap pose depan terlalu rendah "
                 f"(cosine {sim:.2f} < {consistency_threshold:.2f}). Coba tengok lebih tipis.",
                 pose_similarities=pose_sims,
             )
         if sim < 0.30:
-            low_poses.append(f"{pose.value}={sim:.2f}")
+            tag = "wajib" if is_required else "pendukung"
+            low_notes.append(f"{pose.value} [{tag}]={sim:.2f}")
 
     # Tinjau dugaan identitas duplikat lintas karyawan pada versi model yang sama.
     others = (
@@ -109,9 +124,10 @@ def replace_embeddings_atomic(
                 False,
                 "Dugaan identitas duplikat lintas karyawan terdeteksi. Perlu tinjauan HRD.",
                 possible_duplicate_employee_id=other.employee_id,
+                pose_similarities=pose_sims,
             )
 
-    # Nonaktifkan versi lama dan simpan 5 pose baru dalam satu transaksi DB.
+    # Nonaktifkan versi lama dan simpan seluruh pose baru dalam satu transaksi DB.
     old_rows = (
         db.execute(
             select(FaceEmbedding).where(
@@ -126,7 +142,8 @@ def replace_embeddings_atomic(
         row.is_active = False
 
     now_naive = to_utc_naive(clock.now_utc())
-    for pose in REQUIRED_POSES:
+    saved_poses = [p for p in ALLOWED_POSES if p in normalized_map]
+    for pose in saved_poses:
         vec, quality = normalized_map[pose]
         encrypted = cipher.encrypt_bytes(vec.astype(np.float32).tobytes())
         db.add(
@@ -151,20 +168,16 @@ def replace_embeddings_atomic(
         action="enrollment.replace_atomic",
         target_type="employee",
         target_id=employee_id,
-        detail=f"model_version={model_version};poses=5",
+        detail=f"model_version={model_version};poses={len(saved_poses)}",
     )
-    if low_poses:
+    base_msg = f"{len(saved_poses)} template wajah berhasil disimpan secara atomik."
+    if low_notes:
         return EnrollmentResult(
             True,
-            "Lima template wajah berhasil disimpan. Catatan: pose berikut memiliki kemiripan rendah "
-            f"terhadap pose depan ({', '.join(low_poses)}) karena belum memakai alignment 5-titik.",
+            f"{base_msg} Catatan kemiripan rendah: {', '.join(low_notes)}.",
             pose_similarities=pose_sims,
         )
-    return EnrollmentResult(
-        True,
-        "Lima template wajah berhasil disimpan secara atomik.",
-        pose_similarities=pose_sims,
-    )
+    return EnrollmentResult(True, base_msg, pose_similarities=pose_sims)
 
 
 def load_active_embeddings(

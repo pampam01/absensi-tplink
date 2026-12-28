@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
-from app.core.clock import Clock, from_utc_naive, to_utc_naive, work_date_jakarta
+from app.core.clock import (
+    Clock,
+    combine_jakarta_utc,
+    from_utc_naive,
+    to_utc_naive,
+    work_date_jakarta,
+)
 from app.core.enums import (
     AttendanceAction,
     AttendanceChannel,
@@ -85,6 +91,79 @@ def create_verification_session(
     return sess, raw_token, "Sesi verifikasi dibuat."
 
 
+def auto_close_stale_records(
+    db: Session,
+    clock: Clock,
+    *,
+    employee_id: int | None = None,
+) -> int:
+    """Tutup catatan absen hari lalu yang belum check-out pada 23:59:59 WIB.
+
+    Ditandai needs_review dan dicatat sebagai event sistem agar muncul di riwayat.
+    """
+    today_wib = work_date_jakarta(clock.now_utc())
+    stmt = select(AttendanceRecord).where(
+        AttendanceRecord.work_date < today_wib,
+        AttendanceRecord.check_in_utc.is_not(None),
+        AttendanceRecord.check_out_utc.is_(None),
+    )
+    if employee_id is not None:
+        stmt = stmt.where(AttendanceRecord.employee_id == employee_id)
+
+    stale = db.execute(stmt).scalars().all()
+    closed = 0
+    for rec in stale:
+        midnight_utc = combine_jakarta_utc(rec.work_date, time(23, 59, 59))
+        midnight_naive = to_utc_naive(midnight_utc)
+        rec.check_out_utc = midnight_naive
+        rec.needs_review = True
+        rec.review_reason = "Otomatis ditutup 23:59:59 WIB (lupa absen pulang)."
+        rec.overtime_minutes = 0
+        rec.overtime_forfeited = True
+        rec.updated_at_utc = to_utc_naive(clock.now_utc())
+
+        db.add(
+            AttendanceEvent(
+                idempotency_key=f"auto_close:{rec.employee_id}:{rec.work_date.isoformat()}",
+                employee_id=rec.employee_id,
+                verification_session_id=None,
+                work_date=rec.work_date,
+                action=AttendanceAction.CHECK_OUT.value,
+                channel="system_auto",
+                occurred_at_utc=midnight_naive,
+                similarity_score=None,
+                accepted=True,
+                note="Auto-close tengah malam (lupa absen pulang).",
+            )
+        )
+        # Hanguskan lembur approved bila ada pada hari yang lupa absen pulang.
+        ot = db.execute(
+            select(OvertimeRequest).where(
+                OvertimeRequest.employee_id == rec.employee_id,
+                OvertimeRequest.work_date == rec.work_date,
+                OvertimeRequest.status == OvertimeStatus.APPROVED.value,
+            )
+        ).scalar_one_or_none()
+        if ot is not None:
+            ot.status = OvertimeStatus.FORFEITED.value
+            ot.approved_minutes = 0
+            ot.active_key = None
+
+        record_audit(
+            db,
+            clock,
+            actor_user_id=None,
+            action="attendance.auto_close_midnight",
+            target_type="attendance_record",
+            target_id=rec.id,
+            detail=f"work_date={rec.work_date.isoformat()};closed_at=23:59:59_WIB",
+        )
+        closed += 1
+    if closed:
+        db.flush()
+    return closed
+
+
 def commit_verified_attendance(
     db: Session,
     clock: Clock,
@@ -149,6 +228,54 @@ def commit_verified_attendance(
     now_naive = to_utc_naive(now_utc)
     wdate: date = work_date_jakarta(now_utc)
 
+    # Tutup otomatis catatan hari lalu yang lupa absen pulang pada 23:59:59 WIB.
+    auto_close_stale_records(db, clock, employee_id=employee_id)
+
+    record = db.execute(
+        select(AttendanceRecord)
+        .where(
+            AttendanceRecord.employee_id == employee_id,
+            AttendanceRecord.work_date == wdate,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+
+    # Cegah absen masuk ganda dalam satu hari kerja (baik belum pulang maupun sudah pulang).
+    if action == AttendanceAction.CHECK_IN and record is not None and record.check_in_utc is not None:
+        msg = (
+            "Anda sudah Absen Masuk hari ini. Silakan Absen Pulang terlebih dahulu."
+            if record.check_out_utc is None
+            else "Anda sudah menyelesaikan Absen Masuk dan Absen Pulang hari ini."
+        )
+        if verification_session_id is not None:
+            vs_cur = db.get(VerificationSession, verification_session_id)
+            if vs_cur is not None:
+                vs_cur.state = VerificationSessionState.FAILED.value
+                vs_cur.result_note = msg[:255]
+                vs_cur.completed_at_utc = now_naive
+        return AttendanceCommitResult(
+            False,
+            msg,
+            record_id=record.id,
+            status=record.status,
+        )
+
+    # Cegah absen pulang ganda dalam satu hari kerja.
+    if action == AttendanceAction.CHECK_OUT and record is not None and record.check_out_utc is not None:
+        msg = "Anda sudah Absen Pulang hari ini."
+        if verification_session_id is not None:
+            vs_cur = db.get(VerificationSession, verification_session_id)
+            if vs_cur is not None:
+                vs_cur.state = VerificationSessionState.FAILED.value
+                vs_cur.result_note = msg[:255]
+                vs_cur.completed_at_utc = now_naive
+        return AttendanceCommitResult(
+            False,
+            msg,
+            record_id=record.id,
+            status=record.status,
+        )
+
     event = AttendanceEvent(
         idempotency_key=idempotency_key,
         employee_id=employee_id,
@@ -163,15 +290,6 @@ def commit_verified_attendance(
     )
     db.add(event)
     db.flush()
-
-    record = db.execute(
-        select(AttendanceRecord)
-        .where(
-            AttendanceRecord.employee_id == employee_id,
-            AttendanceRecord.work_date == wdate,
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
 
     if record is None:
         try:
@@ -282,6 +400,7 @@ def commit_verified_attendance(
         target_id=record.id,
         detail=f"channel={channel.value};status={record.status}",
     )
+    db.flush()
     return AttendanceCommitResult(
         ok=True,
         message="Absensi berhasil dicatat.",

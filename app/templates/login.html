@@ -8,9 +8,9 @@
 </head>
 <body>
   <main class="login-wrap">
-    <section class="login-card" aria-labelledby="login-heading">
+    <section class="login-card" aria-labelledby="login-heading" style="padding:32px 28px;">
       <h1 id="login-heading" class="page-title" style="margin-bottom:4px;">Masuk ke Absensi</h1>
-      <p class="muted" style="margin-top:0;margin-bottom:18px;">PT Armada Bahtera Internasional</p>
+      <p class="muted" style="margin-top:0;margin-bottom:22px;">PT Armada Bahtera Internasional</p>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
           <div class="flash flash-{{ 'success' if category == 'success' else 'error' }}" role="alert">{{ message }}</div>
@@ -18,15 +18,15 @@
       {% endwith %}
       <form method="post" action="{{ url_for('web.login') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="field" style="margin-bottom:12px;">
+        <div class="field" style="margin-bottom:16px;">
           <label for="username">Username</label>
           <input id="username" name="username" type="text" autocomplete="username" required>
         </div>
-        <div class="field" style="margin-bottom:16px;">
+        <div class="field" style="margin-bottom:22px;">
           <label for="password">Kata sandi</label>
           <input id="password" name="password" type="password" autocomplete="current-password" required>
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Masuk</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;min-height:46px;margin-top:4px;">Masuk</button>
       </form>
     </section>
   </main>

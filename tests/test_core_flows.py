@@ -339,3 +339,56 @@ def test_reports_export_and_formula_sanitization(tmp_path: Path) -> None:
         assert str(rows[0]["nama"]).startswith("'")
         assert len(build_xlsx_bytes(rows)) > 500
         assert build_pdf_bytes(rows).startswith(b"%PDF")
+
+
+def test_block_double_check_in_and_midnight_auto_close(tmp_path: Path) -> None:
+    from app.core.models import AttendanceRecord
+
+    factory = _make_factory(tmp_path)
+    day1 = date(2026, 12, 28)
+    day2 = date(2026, 12, 29)
+    clock = FixedClock(combine_jakarta_utc(day1, time(8, 0, 0)))
+    policy = AttendancePolicy()
+
+    with session_scope(factory) as db:
+        emp = create_employee(db, clock, actor_user_id=None, employee_code="DC1", full_name="Joko")
+        r1 = commit_verified_attendance(
+            db,
+            clock,
+            policy,
+            employee_id=emp.id,
+            action=AttendanceAction.CHECK_IN,
+            channel=AttendanceChannel.TELEGRAM,
+            idempotency_key="dc-1",
+        )
+        assert r1.ok
+
+        # Absen masuk kedua sebelum absen pulang harus ditolak.
+        clock.advance(minutes=30)
+        r2 = commit_verified_attendance(
+            db,
+            clock,
+            policy,
+            employee_id=emp.id,
+            action=AttendanceAction.CHECK_IN,
+            channel=AttendanceChannel.TELEGRAM,
+            idempotency_key="dc-2",
+        )
+        assert not r2.ok
+
+        # Besok pagi (melewati tengah malam): hari kemarin otomatis check-out 23:59:59 WIB.
+        clock.set(combine_jakarta_utc(day2, time(7, 55, 0)))
+        r3 = commit_verified_attendance(
+            db,
+            clock,
+            policy,
+            employee_id=emp.id,
+            action=AttendanceAction.CHECK_IN,
+            channel=AttendanceChannel.TELEGRAM,
+            idempotency_key="dc-3",
+        )
+        assert r3.ok
+        rec_day1 = db.get(AttendanceRecord, r1.record_id)
+        assert rec_day1 is not None
+        assert rec_day1.check_out_utc is not None
+        assert rec_day1.needs_review is True

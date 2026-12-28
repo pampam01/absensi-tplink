@@ -16,41 +16,49 @@
     <div class="stat-value">{{ stats.late_today }}</div>
   </div>
   <div class="stat-box">
-    <div class="stat-label">Lembur menunggu keputusan</div>
+    <div class="stat-label">Lembur pending</div>
     <div class="stat-value">{{ stats.pending_overtime }}</div>
   </div>
 </section>
 
 <section id="live-health-status" class="panel" aria-labelledby="health-title">
-  <h2 id="health-title" class="panel-title">Kesehatan layanan</h2>
-  <p id="health-summary-text" class="muted" style="margin-top:0;">Memeriksa status layanan...</p>
+  <h2 id="health-title" class="panel-title">Status layanan</h2>
   <div class="health-row">
     <div class="health-item">
       <strong>Database</strong><br>
       <span class="badge {{ 'badge-ok' if health.db_ok else 'badge-err' }}">{{ 'Aktif' if health.db_ok else 'Gangguan' }}</span>
     </div>
     <div class="health-item">
-      <strong>Kamera Tapo C200C</strong><br>
-      <span class="badge {{ 'badge-ok' if health.camera.connected else 'badge-warn' }}">{{ 'Terhubung' if health.camera.connected else 'Menunggu stream' }}</span>
-      <div class="muted">{{ health.camera.source }}</div>
+      <strong>Kamera Tapo</strong><br>
+      <span class="badge {{ 'badge-ok' if health.camera.connected else 'badge-warn' }}">{{ 'Terhubung' if health.camera.connected else 'Menunggu' }}</span>
     </div>
     <div class="health-item">
       <strong>Model ONNX</strong><br>
       <span class="badge {{ 'badge-ok' if health.model.detector_loaded and health.model.arcface_loaded else 'badge-warn' }}">
-        {% if health.model.detector_loaded and health.model.arcface_loaded %}Siap{% elif health.model.detector_loaded %}Detector siap{% else %}Belum dimuat{% endif %}
+        {% if health.model.detector_loaded and health.model.arcface_loaded %}Siap{% elif health.model.detector_loaded %}Sebagian{% else %}Kosong{% endif %}
       </span>
-      <div class="muted">{{ health.model.detail }}</div>
     </div>
     <div class="health-item">
       <strong>Bot Telegram</strong><br>
       <span class="badge {{ 'badge-ok' if health.bot.running else 'badge-warn' }}">{{ 'Aktif' if health.bot.running else 'Nonaktif' }}</span>
-      <div class="muted">{{ health.bot.detail }}</div>
     </div>
   </div>
+
+  {% if current_user_role in ['admin', 'hrd'] %}
+  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <span style="font-size:13px;font-weight:600;color:var(--text-muted);">IP Kamera Tapo</span>
+    <form method="post" action="{{ url_for('web.update_camera_ip') }}" class="inline-form" style="align-items:center;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="camera_ip" class="muted" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">IP Kamera</label>
+      <input id="camera_ip" name="camera_ip" value="{{ camera_host }}" placeholder="192.168.1.19" required style="height:44px;width:180px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius);font-variant-numeric:tabular-nums;">
+      <button type="submit" class="btn btn-secondary" style="height:44px;">Simpan IP</button>
+    </form>
+  </div>
+  {% endif %}
 </section>
 
 <section class="panel" aria-labelledby="recent-title">
-  <h2 id="recent-title" class="panel-title">Aktivitas absensi terbaru</h2>
+  <h2 id="recent-title" class="panel-title">Aktivitas terbaru</h2>
   {% if recent %}
   <div class="table-wrap">
     <table>

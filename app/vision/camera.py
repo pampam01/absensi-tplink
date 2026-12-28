@@ -68,10 +68,26 @@ class TapoCameraStream:
         self._last_error: str | None = None
 
     @property
+    def host(self) -> str:
+        return self._host
+
+    @property
     def masked_source(self) -> str:
         if self._fixture_path:
             return f"fixture:{self._fixture_path}"
         return mask_rtsp_url(self._host, self._port, self._path)
+
+    def update_host(self, new_host: str, *, restart: bool = True) -> None:
+        cleaned = new_host.strip()
+        if not cleaned:
+            raise ValueError("Host/IP kamera tidak boleh kosong.")
+        was_running = self._thread is not None and self._thread.is_alive()
+        self.stop()
+        self._host = cleaned
+        with self._lock:
+            self._last_error = None
+        if restart and (was_running or (self._username and self._password)):
+            self.start()
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -120,6 +136,13 @@ class TapoCameraStream:
         return frame
 
     def _run_loop(self) -> None:
+        import os
+
+        # Paksa RTSP memakai TCP agar bebas packet loss H.264 di jaringan Wi-Fi Tapo.
+        os.environ.setdefault(
+            "OPENCV_FFMPEG_CAPTURE_OPTIONS",
+            "rtsp_transport;tcp|stimeout;5000000",
+        )
         import cv2  # type: ignore[import-untyped]
 
         backoff = 1.0

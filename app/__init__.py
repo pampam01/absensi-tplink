@@ -18,6 +18,7 @@ from app.telegram.bot import TelegramBotRunner
 from app.vision.camera import TapoCameraStream
 from app.vision.onnx_models import OnnxVisionBundle
 from app.vision.session_manager import SingleCameraSessionManager
+from app.vision.worker import VerificationWorker
 
 
 def _configure_logging(settings: Settings) -> None:
@@ -38,6 +39,9 @@ def _configure_logging(settings: Settings) -> None:
         stream_handler.setFormatter(fmt)
         root.addHandler(file_handler)
         root.addHandler(stream_handler)
+    # Cegah httpx/httpcore mencetak URL Telegram yang memuat bot token ke log.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def _acquire_single_instance_lock() -> object | None:
@@ -111,9 +115,28 @@ def create_app(
         max_queue_size=cfg.queue_max_size,
         queue_ttl_seconds=float(cfg.queue_item_ttl_seconds),
     )
+    telegram_photo_queue: dict[str, bytes] = {}
     telegram_bot = TelegramBotRunner(
         token=cfg.telegram_bot_token,
         enabled=cfg.telegram_enabled,
+        session_factory=session_factory,
+        clock=app_clock,
+        policy=policy,
+        session_manager=session_mgr,
+        active_timeout_seconds=float(cfg.session_active_timeout_seconds),
+        max_link_attempts=cfg.telegram_max_attempts,
+        photo_queue=telegram_photo_queue,
+    )
+
+    verification_worker = VerificationWorker(
+        settings=cfg,
+        session_factory=session_factory,
+        clock=app_clock,
+        policy=policy,
+        camera=camera,
+        vision=vision,
+        session_manager=session_mgr,
+        photo_queue=telegram_photo_queue,
     )
 
     app.extensions["settings"] = cfg
@@ -124,7 +147,9 @@ def create_app(
     app.extensions["camera"] = camera
     app.extensions["vision"] = vision
     app.extensions["session_manager"] = session_mgr
+    app.extensions["verification_worker"] = verification_worker
     app.extensions["telegram_bot"] = telegram_bot
+    app.extensions["telegram_photo_queue"] = telegram_photo_queue
     app.extensions["login_attempts"] = {}
     app.extensions["enrollment_staging"] = {}
     app.extensions["instance_lock"] = None
@@ -135,8 +160,20 @@ def create_app(
             if lock is None:
                 raise RuntimeError("Instans aplikasi lain sedang berjalan (lock aktif).")
             app.extensions["instance_lock"] = lock
+        # Muat override IP kamera bila pernah diubah melalui dashboard.
+        try:
+            from app.core.db import session_scope
+            from app.core.models import SystemSetting
+
+            with session_scope(session_factory) as db:
+                saved_host = db.get(SystemSetting, "tapo_rtsp_host")
+                if saved_host is not None and saved_host.value.strip():
+                    camera.update_host(saved_host.value.strip(), restart=False)
+        except Exception:
+            pass
         if cfg.tapo_rtsp_username and cfg.tapo_rtsp_password:
             camera.start()
+        verification_worker.start()
         telegram_bot.start_background()
 
     @app.before_request

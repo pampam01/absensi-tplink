@@ -275,7 +275,78 @@ def dashboard() -> str:
         },
         recent=recent,
         health=health,
+        camera_host=current_app.extensions["camera"].host,
     )
+
+
+@web_bp.post("/camera/ip")
+@login_required(UserRole.ADMIN, UserRole.HRD)
+def update_camera_ip() -> Response:
+    import ipaddress
+
+    _check_csrf()
+    raw_ip = request.form.get("camera_ip", "").strip()
+    if not raw_ip:
+        flash("IP kamera tidak boleh kosong.", "error")
+        return redirect(url_for("web.dashboard"))
+    try:
+        ipaddress.ip_address(raw_ip)
+    except ValueError:
+        flash("Format IP tidak valid (contoh: 192.168.1.19).", "error")
+        return redirect(url_for("web.dashboard"))
+
+    camera = current_app.extensions["camera"]
+    camera.update_host(raw_ip, restart=True)
+    now_naive = to_utc_naive(_get_clock().now_utc())
+    with session_scope(_get_factory()) as db:
+        row = db.get(SystemSetting, "tapo_rtsp_host")
+        if row is None:
+            db.add(
+                SystemSetting(
+                    key="tapo_rtsp_host",
+                    value=raw_ip,
+                    description="Override IP kamera Tapo C200C dari dashboard.",
+                    updated_at_utc=now_naive,
+                )
+            )
+        else:
+            row.value = raw_ip
+            row.updated_at_utc = now_naive
+        record_audit(
+            db,
+            _get_clock(),
+            actor_user_id=session.get("user_id"),
+            action="camera.update_ip",
+            target_type="system_setting",
+            target_id="tapo_rtsp_host",
+            detail=f"host={raw_ip}",
+        )
+    flash(f"IP kamera diperbarui ke {raw_ip}.", "success")
+    return redirect(url_for("web.dashboard"))
+
+
+@web_bp.post("/employees/<int:employee_id>/active")
+@login_required(UserRole.ADMIN, UserRole.HRD)
+def toggle_employee_active(employee_id: int) -> Response:
+    from app.modules.employees.service import set_employee_active
+
+    _check_csrf()
+    active = request.form.get("active", "0") == "1"
+    if not active and session.get("employee_id") == employee_id:
+        flash("Tidak dapat menonaktifkan akun Anda sendiri yang sedang login.", "error")
+        return redirect(url_for("web.employees"))
+    with session_scope(_get_factory()) as db:
+        ok, msg = set_employee_active(
+            db,
+            _get_clock(),
+            actor_user_id=session.get("user_id"),
+            employee_id=employee_id,
+            active=active,
+        )
+    if ok and not active:
+        current_app.extensions["session_manager"].cancel_by_employee(employee_id)
+    flash(msg, "success" if ok else "error")
+    return redirect(url_for("web.employees"))
 
 
 @web_bp.route("/employees", methods=["GET", "POST"])
@@ -667,14 +738,11 @@ def enrollment_wizard_capture() -> Response:
 
     boxed = frame.image.copy()
     cv2.rectangle(boxed, (x1, y1), (x2, y2), (15, 165, 110), 3)
-    pad_x = max(20, int((x2 - x1) * 0.25))
-    pad_y = max(20, int((y2 - y1) * 0.25))
-    cx1, cy1 = max(0, x1 - pad_x), max(0, y1 - pad_y)
-    cx2, cy2 = min(w, x2 + pad_x), min(h, y2 + pad_y)
-    snap = boxed[cy1:cy2, cx1:cx2]
-    ok_enc, jpg_buf = cv2.imencode(
-        ".jpg", cv2.flip(snap, 1), [int(cv2.IMWRITE_JPEG_QUALITY), 80]
-    )
+    # Tampilkan frame penuh (mirror) agar jarak & potongan wajah terlihat utuh.
+    boxed = cv2.flip(boxed, 1)
+    if w > 640:
+        boxed = cv2.resize(boxed, (640, int(h * (640 / w))), interpolation=cv2.INTER_AREA)
+    ok_enc, jpg_buf = cv2.imencode(".jpg", boxed, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
     preview_data_url = (
         "data:image/jpeg;base64," + base64.b64encode(jpg_buf.tobytes()).decode("ascii")
         if ok_enc
@@ -711,7 +779,7 @@ def enrollment_wizard_capture() -> Response:
 def enrollment_wizard_commit() -> Response:
     _check_csrf()
     from app.core.security import EmbeddingCipher
-    from app.modules.enrollment.service import replace_embeddings_atomic
+    from app.modules.enrollment.service import REQUIRED_POSES, replace_embeddings_atomic
 
     employee_id = request.form.get("employee_id", type=int)
     if not employee_id:
@@ -721,8 +789,14 @@ def enrollment_wizard_commit() -> Response:
         "enrollment_staging", {}
     )
     staged_map = staging.get(employee_id, {})
-    if len(staged_map) < 5:
-        return jsonify({"ok": False, "message": "Lengkapi kelima pose terlebih dahulu."}), 400  # type: ignore[return-value]
+    required_keys = {p.value for p in REQUIRED_POSES}
+    if not required_keys.issubset(staged_map.keys()):
+        return jsonify(
+            {
+                "ok": False,
+                "message": "Lengkapi 3 pose wajib terlebih dahulu: depan, kiri, dan kanan.",
+            }
+        ), 400  # type: ignore[return-value]
 
     settings = _get_settings()
     if not settings.embedding_encryption_key:
@@ -824,6 +898,10 @@ def local_attendance() -> str | Response:
 @web_bp.get("/history")
 @login_required()
 def history() -> str:
+    from pathlib import Path
+
+    from app.core.models import AttendanceEvent
+
     today = work_date_jakarta(_get_clock().now_utc())
     start_str = request.args.get("start_date", (today - timedelta(days=30)).isoformat())
     end_str = request.args.get("end_date", today.isoformat())
@@ -838,14 +916,65 @@ def history() -> str:
     if role == UserRole.EMPLOYEE.value:
         emp_filter = session.get("employee_id")
 
+    photo_dir = Path("instance/attendance_photos")
     with session_scope(_get_factory()) as db:
+        from app.modules.attendance.service import auto_close_stale_records
+
+        auto_close_stale_records(db, _get_clock(), employee_id=emp_filter)
         rows = query_attendance_rows(db, start_date=start_d, end_date=end_d, employee_id=emp_filter)
+        ev_stmt = select(AttendanceEvent).where(
+            AttendanceEvent.work_date >= start_d,
+            AttendanceEvent.work_date <= end_d,
+        )
+        if emp_filter is not None:
+            ev_stmt = ev_stmt.where(AttendanceEvent.employee_id == emp_filter)
+        events = db.execute(ev_stmt.order_by(AttendanceEvent.id.asc())).scalars().all()
+        emp_codes = {
+            e.id: e.employee_code
+            for e in db.execute(select(Employee)).scalars().all()
+        }
+        photo_map: dict[tuple[str, str], dict[str, int]] = {}
+        for ev in events:
+            code = emp_codes.get(ev.employee_id, "")
+            pfile = photo_dir / f"event_{ev.id}.jpg"
+            if code and pfile.exists():
+                key = (ev.work_date.isoformat(), code)
+                photo_map.setdefault(key, {})[ev.action] = ev.id
+
+    for row in rows:
+        key = (str(row["tanggal"]), str(row["kode"]))
+        found = photo_map.get(key, {})
+        row["photo_in_id"] = found.get(AttendanceAction.CHECK_IN.value, 0)
+        row["photo_out_id"] = found.get(AttendanceAction.CHECK_OUT.value, 0)
+
     return render_template(
         "history.html",
         rows=rows,
         start_date=start_d.isoformat(),
         end_date=end_d.isoformat(),
     )
+
+
+@web_bp.get("/history/photo/<int:event_id>")
+@login_required()
+def history_photo(event_id: int) -> Response:
+    from pathlib import Path
+
+    from app.core.models import AttendanceEvent
+
+    with session_scope(_get_factory()) as db:
+        ev = db.get(AttendanceEvent, event_id)
+        if ev is None:
+            abort(404)
+        role = session.get("role")
+        if role == UserRole.EMPLOYEE.value and ev.employee_id != session.get("employee_id"):
+            abort(403)
+
+    photo_path = (Path("instance/attendance_photos") / f"event_{event_id}.jpg").resolve()
+    base_dir = Path("instance/attendance_photos").resolve()
+    if not str(photo_path).startswith(str(base_dir)) or not photo_path.exists():
+        abort(404)
+    return send_file(photo_path, mimetype="image/jpeg", max_age=300)
 
 
 @web_bp.route("/overtime", methods=["GET", "POST"])

@@ -17,6 +17,7 @@ def main() -> None:
 
     def _shutdown() -> None:
         app.extensions["session_manager"].cancel_all("Server dimatikan.")
+        app.extensions["verification_worker"].stop()
         app.extensions["camera"].stop()
         app.extensions["telegram_bot"].stop()
         app.extensions["engine"].dispose()

@@ -11,7 +11,7 @@
   {% if rows %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tanggal</th><th>Kode</th><th>Nama</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Status</th><th>Telat (dtk)</th><th>Lembur (mnt)</th></tr></thead>
+      <thead><tr><th>Tanggal</th><th>Kode</th><th>Nama</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Bukti Foto</th><th>Status</th><th>Telat (dtk)</th><th>Lembur (mnt)</th></tr></thead>
       <tbody>
         {% for r in rows %}
         <tr>
@@ -20,6 +20,21 @@
           <td>{{ r.nama }}</td>
           <td>{{ r.masuk_wib }}</td>
           <td>{{ r.pulang_wib }}</td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center;">
+              {% if r.photo_in_id %}
+              <a href="{{ url_for('web.history_photo', event_id=r.photo_in_id) }}" target="_blank" rel="noopener" title="Lihat foto absen masuk">
+                <img src="{{ url_for('web.history_photo', event_id=r.photo_in_id) }}" alt="Foto masuk {{ r.nama }}" width="56" height="40" style="width:56px;height:40px;object-fit:cover;border-radius:4px;border:1px solid var(--border);display:block;">
+              </a>
+              {% endif %}
+              {% if r.photo_out_id %}
+              <a href="{{ url_for('web.history_photo', event_id=r.photo_out_id) }}" target="_blank" rel="noopener" title="Lihat foto absen pulang">
+                <img src="{{ url_for('web.history_photo', event_id=r.photo_out_id) }}" alt="Foto pulang {{ r.nama }}" width="56" height="40" style="width:56px;height:40px;object-fit:cover;border-radius:4px;border:1px solid var(--border);display:block;">
+              </a>
+              {% endif %}
+              {% if not r.photo_in_id and not r.photo_out_id %}<span class="muted">-</span>{% endif %}
+            </div>
+          </td>
           <td>{{ r.status }}</td>
           <td>{{ r.terlambat_detik }}</td>
           <td>{{ r.lembur_menit }}</td>
